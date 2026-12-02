@@ -3,3 +3,8 @@ data/
 node_modules/
 *.zip
 *.db*
+.dev.vars*
+.wrangler/
+*.sqlite*
+backup/
+private-data/
