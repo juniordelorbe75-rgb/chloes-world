@@ -1,0 +1,20 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {readFileSync} from 'node:fs';
+test('reserve stock atomically and release once',()=>{
+  const db=new DatabaseSync(':memory:');
+  for(const file of ['0001_schema.sql','0002_inventory.sql'])db.exec(readFileSync(new URL('migrations/'+file,import.meta.url),'utf8'));
+  db.exec("UPDATE settings SET value=json_set(value,'$.ordersEnabled',json('true')); INSERT INTO products(id,name,description,category,price,stock,sizes,images,created,updated) VALUES(1,'Juego','','Juegos',100,3,'[\"A\",\"B\"]','[]','now','now')");
+  const add=db.prepare("INSERT INTO orders(id,customer,phone,address,fulfillment,notes,items,subtotal,created,request_key) VALUES(?,'test','12345678','','recogida','',?,?,'now',?)");
+  const item=(quantity,size='A',price=100)=>({id:1,name:'Juego',price,quantity,size});
+  const stock=()=>db.prepare('SELECT stock FROM products WHERE id=1').get().stock;
+  assert.throws(()=>add.run('bad',JSON.stringify([item(2),item(2,'B')]),400,'bad'),/OUT_OF_STOCK/);assert.equal(stock(),3);
+  assert.throws(()=>add.run('stale',JSON.stringify([item(1,'A',90)]),90,'stale'),/PRODUCT_CHANGED/);assert.equal(stock(),3);
+  add.run('good',JSON.stringify([item(2)]),200,'good');assert.equal(stock(),1);
+  assert.throws(()=>add.run('duplicate',JSON.stringify([item(1)]),100,'good'),/UNIQUE/);assert.equal(stock(),1);
+  db.exec("UPDATE orders SET status='cancelado' WHERE id='good'");assert.equal(stock(),3);
+  db.exec("UPDATE orders SET status='cancelado' WHERE id='good'");assert.equal(stock(),3);
+  assert.throws(()=>db.exec("UPDATE orders SET status='confirmado' WHERE id='good'"),/INVALID_TRANSITION/);
+  db.close();
+});
