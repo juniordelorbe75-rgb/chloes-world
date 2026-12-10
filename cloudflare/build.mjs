@@ -8,7 +8,6 @@ replace("existsSync(join(dataDir,image.slice(1)))","dataDir.prepare('SELECT 1 FR
 const a=source.indexOf('function createApp('), b=source.indexOf('    try{\n      const url=',a);
 source=source.slice(0,a)+`function handle(req,res,db,password,username,publicUrl,credentials){
   const dataDir=db,production=true;
-  if(typeof password!=='string'||password.length<16) return res.json(503,{error:'Administración pendiente de configuración.'});
   const {salt,passwordHash}=credentials;
   function limit(key,max,window=600000){
     const now=Date.now(),row=db.prepare('SELECT * FROM rates WHERE key=?').get(key);
@@ -28,6 +27,7 @@ source=source.slice(0,bodyStart)+`      function body(max=150000){
       }
 `+source.slice(bodyEnd);
 source=source.replaceAll('await body(', 'body(');
+replace("      if(path==='/api/admin/login'&&req.method==='POST'){", "      if(path==='/api/admin/login'&&req.method==='POST'){\n        if(typeof password!=='string'||password.length<16)fail(503,'Administración pendiente de configuración.');");
 replace("const target=join(dataDir,'uploads',name);writeFileSync(target+'.tmp',image);renameSync(target+'.tmp',target);", "db.prepare('INSERT INTO photos(path,data) VALUES(?,?)').run('/uploads/'+name,image);");
 source=source.slice(0,source.indexOf('      let file;'))+`      if(/^\\/uploads\\/[a-f0-9]{32}\\.(jpg|png|webp)$/.test(path)){
         const photo=db.prepare('SELECT data FROM photos WHERE path=?').get(path);if(!photo)fail(404,'Archivo no encontrado.');
